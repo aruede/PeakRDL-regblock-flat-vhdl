@@ -16,8 +16,8 @@ extern "C" {
 
 
 {%- for reg in registers %}
-/* {{ reg.name|upper }} Fields */
 {%- for field in reg.fields %}
+/* Field: {{ field.name }} [SW: {{ field.sw_access_str }}, HW: {{ field.hw_access_str }}] */
 #define {{ map_name|upper }}_{{ reg.name|upper }}_{{ field.name|upper }}_SHIFT ({{ field.lsb }}U)
 #define {{ map_name|upper }}_{{ reg.name|upper }}_{{ field.name|upper }}_MASK (0x{{ "%X"|format(((2**field.width) - 1) * (2**field.lsb)) }}U)
 {% endfor %}

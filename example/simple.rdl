@@ -1,0 +1,34 @@
+addrmap simple {
+    // Register: scratchpad
+    reg {
+        field {
+            sw=rw;
+            hw=r;
+        }pad[15:0];
+    } scratchpad @ 0x0;
+
+    // Register: fifo
+    reg {
+        field {
+            sw=r;
+            hw = w;
+        } full[0:0];
+
+        field {
+            sw=r;
+            hw=w;
+        } empty[1:1];
+
+        field {
+            sw=wr;
+            hw=r;
+        } prog_full[31:16];
+    } fifo @ 0x4;
+
+    // Register: uuid
+    reg {
+        field {
+            sw=r;
+        }uuid[15:0];
+    } uuid @ 0xC;
+};
