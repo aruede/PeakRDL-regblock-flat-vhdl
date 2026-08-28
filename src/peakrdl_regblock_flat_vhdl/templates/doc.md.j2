@@ -1,0 +1,29 @@
+# {{ map_name|upper }} Register Map Documentation
+
+## Register Summary
+
+| Register | Offset | Description |
+| :--- | :---: | :--- |
+{%- for reg in registers %}
+| [{{ reg.name|upper }}](#{{ reg.name|upper }}) | `{{ reg.offset_hex }}` | {{ reg.desc if reg.desc else "-" }} |
+{%- endfor %}
+
+---
+
+## Detailed Register Descriptions
+
+{% for reg in registers %}
+### {{ reg.name|upper }}
+
+* **Offset:** `{{ reg.offset_hex }}` (`{{ reg.offset }}` bytes)
+{%- if reg.desc %}
+* **Description:** {{ reg.desc }}
+{%- endif %}
+
+| Bits | Field | SW Access | HW Access | Reset | Description |
+| :---: | :--- | :---: | :---: | :---: | :--- |
+{%- for field in reg.fields %}
+| {% if field.width > 1 %}{{ field.msb }}:{{ field.lsb }}{% else %}{{ field.msb }}{% endif %} | **{{ field.name }}** | {{ field.sw_access_str }}{% if field.is_w1c %} (W1C){% elif field.is_w1s %} (W1S){% elif field.is_w1t %} (W1T){% elif field.is_rclr %} (RCLR){% elif field.is_rset %} (RSET){% endif %} | {{ field.hw_access_str }} | `0x{{ "%X"|format(field.reset_val) }}` | {{ field.desc if field.desc else "-" }} |
+{%- endfor %}
+
+{% endfor %}

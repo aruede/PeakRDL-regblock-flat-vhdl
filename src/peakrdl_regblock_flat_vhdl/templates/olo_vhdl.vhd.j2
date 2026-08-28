@@ -6,27 +6,6 @@
 -- Do not edit manually!
 --------------------------------------------------------------------------------
 
---------------------------------------------------------------------------------
--- Register Map Package
---------------------------------------------------------------------------------
-
-library ieee;
-    use ieee.std_logic_1164.all;
-    use ieee.numeric_std.all;
-
-package {{ map_name }}_regblock_pkg is
-
-    constant ADDR_WIDTH : natural := {{ addr_width }};
-{% for reg in registers %}
-    constant {{ map_name|upper }}_{{ reg.name|upper }}_OFFSET_INT : natural := {{ reg.offset }};
-    constant {{ map_name|upper }}_{{ reg.name|upper }}_OFFSET     : std_logic_vector({{ addr_width - 1 }} downto 0) := std_logic_vector(to_unsigned({{ reg.offset }}, {{ addr_width }}));
-{%- endfor %}
-end package {{ map_name }}_regblock_pkg;
-
---------------------------------------------------------------------------------
--- Register Block Entity
---------------------------------------------------------------------------------
-
 library ieee;
     use ieee.std_logic_1164.all;
     use ieee.numeric_std.all;
@@ -35,14 +14,13 @@ use work.{{ map_name }}_regblock_pkg.all;
 
 entity {{ map_name }}_regblock is
     port (
-        Clk : in  std_logic;
-        Rst : in  std_logic;
+        clk : in  std_logic;
+        rst : in  std_logic;
 
-        -- Hardware Interface Ports (Dynamically generated based on HW access)
+        -- Hardware Interface Ports
 {%- for reg in registers %}
   {%- for field in reg.fields %}
     {%- if field.hw_read %}
-        -- Reg: {{ reg.name }}, Field: {{ field.name }} (SW: {{ field.sw_access_str }}, HW: {{ field.hw_access_str }})
         {{ reg.name }}_{{ field.name }}_o : out std_logic_vector({{ field.width - 1 }} downto 0);
     {%- endif %}
     {%- if field.hw_write %}
@@ -56,13 +34,13 @@ entity {{ map_name }}_regblock is
 {%- endfor %}
 
         -- Register Memory Port Interface
-        Addr : in  std_logic_vector(ADDR_WIDTH - 1 downto 0);
-        Wr : in  std_logic;
-        ByteEna : in  std_logic_vector(3 downto 0);
-        WrData : in  std_logic_vector(31 downto 0);
-        Rd : in  std_logic;
-        RdData : out std_logic_vector(31 downto 0);
-        RdValid : out std_logic
+        addr     : in  std_logic_vector(ADDR_WIDTH - 1 downto 0);
+        wr_en    : in  std_logic;
+        wr_strb  : in  std_logic_vector(3 downto 0);
+        wr_data  : in  std_logic_vector(31 downto 0);
+        rd_en    : in  std_logic;
+        rd_data  : out std_logic_vector(31 downto 0);
+        rd_valid : out std_logic
     );
 end entity {{ map_name }}_regblock;
 
@@ -78,10 +56,10 @@ begin
     ----------------------------------------------------------------------------
     -- Write & Update Logic
     ----------------------------------------------------------------------------
-    process(Clk)
+    process(clk)
     begin
-        if rising_edge(Clk) then
-            if Rst = '1' then
+        if rising_edge(clk) then
+            if rst = '1' then
 {%- for reg in registers %}
   {%- for field in reg.fields %}
                 reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }}) <= std_logic_vector(to_unsigned({{ field.reset_val }}, {{ field.width }}));
@@ -89,16 +67,16 @@ begin
 {%- endfor %}
             else
                 -- 1. Software Write Handling
-                if Wr = '1' then
-                    case to_integer(unsigned(Addr)) is
+                if wr_en = '1' then
+                    case to_integer(unsigned(addr)) is
     {%- for reg in registers %}
                         when {{ map_name|upper }}_{{ reg.name|upper }}_OFFSET_INT =>
     {%- for field in reg.fields %}
         {%- if field.sw_write %}
                             -- Apply byte-enable masked write for SW writable field
                             for i in 0 to 3 loop
-                                if ByteEna(i) = '1' and (i*8 <= {{ field.msb }}) and ((i+1)*8 - 1 >= {{ field.lsb }}) then
-                                    reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }}) <= WrData({{ field.msb }} downto {{ field.lsb }});
+                                if wr_strb(i) = '1' and (i*8 <= {{ field.msb }}) and ((i+1)*8 - 1 >= {{ field.lsb }}) then
+                                    reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }}) <= wr_data({{ field.msb }} downto {{ field.lsb }});
                                 end if;
                             end loop;
         {%- endif %}
@@ -129,28 +107,26 @@ begin
     ----------------------------------------------------------------------------
     -- Read Decoding Process
     ----------------------------------------------------------------------------
-    process(Clk)
+    process(clk)
     begin
-        if rising_edge(Clk) then
-            if Rst = '1' then
-                RdData  <= (others => '0');
-                RdValid <= '0';
-                RdValid <= '0';
-                RdData  <= (others => '0');
+        if rising_edge(clk) then
+            if rst = '1' then
+                rd_data  <= (others => '0');
+                rd_valid <= '0';
             else
-                if Rd = '1' then
-                    RdValid <= '1';
-                    case to_integer(unsigned(Addr)) is
+                rd_valid <= rd_en;
+                if rd_en = '1' then
+                    case to_integer(unsigned(addr)) is
     {%- for reg in registers %}
                         when {{ map_name|upper }}_{{ reg.name|upper }}_OFFSET_INT =>
     {%- for field in reg.fields %}
         {%- if field.sw_read %}
-                            RdData({{ field.msb }} downto {{ field.lsb }}) <= reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }});
+                            rd_data({{ field.msb }} downto {{ field.lsb }}) <= reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }});
         {%- endif %}
     {%- endfor %}
     {%- endfor %}
                         when others =>
-                            RdData <= (others => '0');
+                            rd_data <= (others => '0');
                     end case;
                 end if;
             end if;

@@ -1,34 +1,32 @@
 addrmap simple {
     // Register: scratchpad
     reg {
+        desc = "Scratchpad register for testing, no hardware access.";
         field {
-            sw=rw;
-            hw=r;
-        }pad[15:0];
-    } scratchpad @ 0x0;
+            sw=rw; hw=na;
+            reset=0x1234beef;
+        }pad[31:0];
+    } scratch @ 0x0;
 
     // Register: fifo
     reg {
         field {
-            sw=r;
-            hw = w;
+            sw=r; hw=w;
         } full[0:0];
 
         field {
-            sw=r;
-            hw=w;
+            sw=r; hw=w;
         } empty[1:1];
 
         field {
-            sw=wr;
-            hw=r;
+            sw=rw; hw=r;
         } prog_full[31:16];
     } fifo @ 0x4;
 
     // Register: uuid
     reg {
         field {
-            sw=r;
+            sw=r; hw=w;
         }uuid[15:0];
     } uuid @ 0xC;
 };

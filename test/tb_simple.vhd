@@ -41,18 +41,16 @@ architecture sim of tb_simple is
     signal s_axi_RReady     : std_logic;
 
     signal Addr             : std_logic_vector(ADDR_WIDTH - 1 downto 0);
-    signal Wr               : std_logic;
-    signal ByteEna          : std_logic_vector(3 downto 0);
-    signal WrData           : std_logic_vector(31 downto 0);
-    signal Rd               : std_logic;
-    signal RdData           : std_logic_vector(31 downto 0) := (others => '0');
-    signal RdValid          : std_logic := '0';
+    signal wr_en            : std_logic;
+    signal wr_strb          : std_logic_vector(3 downto 0);
+    signal wr_data          : std_logic_vector(31 downto 0);
+    signal rd_en            : std_logic;
+    signal rd_data          : std_logic_vector(31 downto 0) := (others => '0');
+    signal rd_valid         : std_logic := '0';
 
-    signal scratchpad_pad_o : std_logic_vector(15 downto 0);
     signal fifo_full_i      : std_logic_vector(0 downto 0);
     signal fifo_empty_i     : std_logic_vector(0 downto 0);
     signal fifo_prog_full_o : std_logic_vector(15 downto 0);
-    signal uuid_uuid_o      : std_logic_vector(15 downto 0);
     signal uuid_uuid_i      : std_logic_vector(15 downto 0);
 
 begin
@@ -114,35 +112,30 @@ begin
         S_AxiLite_RResp     => s_axi_RResp,
         S_AxiLite_RValid    => s_axi_RValid,
         S_AxiLite_RReady    => s_axi_RReady,
-        Rb_Addr             => Addr,
-        Rb_Wr               => Wr,
-        Rb_ByteEna          => ByteEna,
-        Rb_WrData           => WrData,
-        Rb_Rd               => Rd,
-        Rb_RdData           => RdData,
-        Rb_RdValid          => RdValid
+        Rb_Addr             => addr,
+        Rb_Wr               => wr_en,
+        Rb_ByteEna          => wr_strb,
+        Rb_WrData           => wr_data,
+        Rb_Rd               => rd_en,
+        Rb_RdData           => rd_data,
+        Rb_RdValid          => rd_valid
     );
 
     uut : entity work.simple_regblock
     port map (
-        Clk => clk,
-        Rst => not resetn,
-
-        scratchpad_pad_o => scratchpad_pad_o,
-        fifo_full_i => fifo_full_i,
-        fifo_empty_i => fifo_empty_i,
-        fifo_prog_full_o => fifo_prog_full_o,
-        uuid_uuid_o => uuid_uuid_o,
-        uuid_uuid_i => uuid_uuid_i,
-
-        -- Register Memory Port Interface
-        Addr => Addr,
-        Wr => Wr,
-        ByteEna => ByteEna,
-        WrData => WrData,
-        Rd => Rd,
-        RdData => RdData,
-        RdValid => RdValid
+        Clk                 => clk,
+        Rst                 => not resetn,
+        fifo_full_i         => fifo_full_i,
+        fifo_empty_i        => fifo_empty_i,
+        fifo_prog_full_o    => fifo_prog_full_o,
+        uuid_uuid_i         => uuid_uuid_i,
+        addr                => addr,
+        wr_en               => wr_en,
+        wr_strb             => wr_strb,
+        wr_data             => wr_data,
+        rd_en               => rd_en,
+        rd_data             => rd_data,
+        rd_valid            => rd_valid
     );
 
     --------------------------------------------------------------------------------
@@ -152,6 +145,7 @@ begin
     test_runner_watchdog(runner, 1 ms);
 
     p_stim : process
+            variable reg_val : std_logic_vector(31 downto 0);
     begin
         test_runner_setup(runner, runner_cfg);
 
@@ -161,6 +155,36 @@ begin
             wait until rising_edge(clk);
             resetn <= '1';
             wait until rising_edge(clk);
+
+            if run("scratchpad") then
+                -- Check scratchpad reset value
+                check_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, expected => SIMPLE_SCRATCH_PAD_RESET);
+                wait_until_idle(net, axil_bus);
+                write_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, x"0123cafe");
+                wait_until_idle(net, axil_bus);
+                check_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, expected => x"0123cafe");
+            end if;
+
+            if run("fifo") then
+                fifo_full_i <= "0";
+                fifo_empty_i <= "0";
+                -- FIFO full and empty are read-only
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000000");
+                wait_until_idle(net, axil_bus);
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000000");
+                wait_until_idle(net, axil_bus);
+
+                -- Write and check that they are still 0, since they are read-only
+                write_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, x"00000003");
+                wait_until_idle(net, axil_bus);
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000000");
+                wait_until_idle(net, axil_bus);
+
+                -- Set empty and check that it is reflected in the register
+                fifo_empty_i <= "1";
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000002");
+
+            end if;
         end loop;
         test_runner_cleanup(runner);
     end process;

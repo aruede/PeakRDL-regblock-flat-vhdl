@@ -18,8 +18,18 @@ lib.add_source_files([
     SRC_PATH / "olo/*.vhd",
     SRC_PATH / "./*.vhd"])
 
-vu.add_compile_option('ghdl.a_flags', ['-frelaxed-rules', '-Wno-hide', '-Wno-shared'])
-vu.set_sim_option("ghdl.elab_flags", ['-frelaxed-rules'])
+vu.add_compile_option('ghdl.a_flags',
+    ['-frelaxed-rules', '-Wno-hide', '-Wno-shared']
+)
+
+vu.set_sim_option(
+        "ghdl.elab_flags", 
+        ['-frelaxed-rules']
+)
+vu.set_sim_option(
+    "ghdl.sim_flags",
+    ["--vcd=wave.vcd"]
+)
 
 tb = lib.test_bench("tb_simple")
 

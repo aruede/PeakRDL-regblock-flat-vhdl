@@ -9,6 +9,7 @@ class FlatVhdlExporter(ExporterSubcommandPlugin):
     def add_exporter_arguments(self, parser):
         parser.add_argument("--header-out", help="Output C header file path")
         parser.add_argument("--vhdl-out", help="Output VHDL file path")
+        parser.add_argument("--md-out", help="Output Markdown documentation file path")
 
     def do_export(self, top_node, options):
         data = extract_register_map(top_node)
@@ -18,7 +19,7 @@ class FlatVhdlExporter(ExporterSubcommandPlugin):
 
         # 1. Generate C Header if requested
         if options.header_out:
-            c_template = env.get_template("c_header.h")
+            c_template = env.get_template("c_header.h.j2")
             os.makedirs(os.path.dirname(os.path.abspath(options.header_out)), exist_ok=True)
             with open(options.header_out, "w") as f:
                 f.write(c_template.render(data))
@@ -27,8 +28,23 @@ class FlatVhdlExporter(ExporterSubcommandPlugin):
         # 2. Generate VHDL if requested (or fallback to PeakRDL's -o output)
         vhdl_path = options.vhdl_out if options.vhdl_out else options.output
         if vhdl_path:
-            vhdl_template = env.get_template("olo_vhdl.vhd")
+            vhdl_template = env.get_template("olo_vhdl.vhd.j2")
             os.makedirs(os.path.dirname(os.path.abspath(vhdl_path)), exist_ok=True)
+            # Generate VHDL module
             with open(vhdl_path, "w") as f:
                 f.write(vhdl_template.render(data))
             print(f"Successfully generated VHDL block: {vhdl_path}")
+            # Generate VHDL package
+            vhdl_package_template = env.get_template("vhdl_package.vhd.j2")
+            package_path = os.path.splitext(vhdl_path)[0] + "_pkg.vhd"
+            with open(package_path, "w") as f:
+                f.write(vhdl_package_template.render(data))
+            print(f"Successfully generated VHDL package: {package_path}")
+
+        # 3. Generate Markdown Documentation if requested
+        if options.md_out:
+            md_template = env.get_template("doc.md.j2")
+            os.makedirs(os.path.dirname(os.path.abspath(options.md_out)), exist_ok=True)
+            with open(options.md_out, "w") as f:
+                f.write(md_template.render(data))
+            print(f"Successfully generated Markdown doc: {options.md_out}")
