@@ -175,16 +175,21 @@ begin
                 wait_until_idle(net, axil_bus);
 
                 -- Write and check that they are still 0, since they are read-only
-                write_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, x"00000003");
+                reg_val := (others => '0');
+                reg_val(SIMPLE_FIFO_FULL_OFFSET) := '1';
+                reg_val(SIMPLE_FIFO_EMPTY_OFFSET) := '1';
+                write_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, reg_val);
                 wait_until_idle(net, axil_bus);
                 check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000000");
                 wait_until_idle(net, axil_bus);
 
                 -- Set empty and check that it is reflected in the register
                 fifo_empty_i <= "1";
-                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000002");
-
+                reg_val := (others => '0');
+                reg_val(SIMPLE_FIFO_EMPTY_OFFSET) := '1';
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected =>reg_val);
             end if;
+
         end loop;
         test_runner_cleanup(runner);
     end process;
