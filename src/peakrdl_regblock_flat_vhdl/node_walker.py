@@ -1,5 +1,5 @@
 from systemrdl.node import AddrmapNode, RegNode, FieldNode
-from systemrdl.rdltypes import AccessType
+from systemrdl.rdltypes import AccessType, OnWriteType, OnReadType
 
 class FieldData:
     def __init__(self, node: FieldNode):
@@ -23,11 +23,22 @@ class FieldData:
 
         # Determine HW capabilities
         hw_access = node.get_property("hw")
-        print(hw_access)
         self.hw_has_access = hw_access is not None and hw_access != AccessType.na
         self.hw_read = hw_access in (AccessType.r, AccessType.rw)
         self.hw_write = hw_access in (AccessType.w, AccessType.rw)
         self.hw_access_str = hw_access.name.upper() if hw_access else "R"
+
+        # Software On-Write Side Effects
+        onwrite_type = node.get_property("onwrite")
+        self.is_w1c = (onwrite_type == OnWriteType.woclr)
+        self.is_w1s = (onwrite_type == OnWriteType.woset)
+        # self.is_w1t = (onwrite_type == OnWriteType.wotgt)
+        self.is_normal_write = self.sw_write and not (self.is_w1c or self.is_w1s)
+
+        # # Software On-Read Side Effects
+        # onread_type = node.get_property("onread")
+        # self.is_rclr = (onread_type == OnReadType.rclr)
+        # self.is_rset = (onread_type == OnReadType.rset)
 
 
 class RegisterData:

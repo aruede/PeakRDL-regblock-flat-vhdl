@@ -29,4 +29,14 @@ addrmap simple {
             sw=r; hw=w;
         }uuid[15:0];
     } uuid @ 0xC;
+
+    // Register: Interrupts
+    reg {
+        field {
+            onwrite=woclr;
+        } test_ir[0:0];
+    } interrupts;
+
+    // Try wocl vector!
+
 };

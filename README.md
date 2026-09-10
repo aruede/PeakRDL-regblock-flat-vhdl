@@ -14,6 +14,11 @@ Shared / Handshake	<reg>_<field>_o, <field>_i, <field>_we_i	SW write over AXI, H
 ### sw = r; hw = r;
 Read-Only Wire	<reg>_<field>_o	Constant value or read-only wire.
 
+## Notes
+
+- No CDC instantiated, all input signals are expected to be synchronous to `clk`
+- Read path latency of 1 cycles. `rd_data` is delated by one cycle due to syncchronous read process. Reqyesting data at cycle N give you the data at cycle N+1.
+
 
 ## Usage
 

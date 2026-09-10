@@ -51,7 +51,11 @@ architecture sim of tb_simple is
     signal fifo_full_i      : std_logic_vector(0 downto 0);
     signal fifo_empty_i     : std_logic_vector(0 downto 0);
     signal fifo_prog_full_o : std_logic_vector(15 downto 0);
-    signal uuid_uuid_i      : std_logic_vector(15 downto 0);
+
+    signal interrupts_test_ir_i     : std_logic_vector(0 downto 0);
+    signal interrupts_test_ir_we_i  : std_logic; -- HW Write Strobe (overrides SW)
+
+    constant UUID           : std_logic_vector(15 downto 0) := x"BA5E";
 
 begin
 
@@ -123,19 +127,21 @@ begin
 
     uut : entity work.simple_regblock
     port map (
-        Clk                 => clk,
-        Rst                 => not resetn,
-        fifo_full_i         => fifo_full_i,
-        fifo_empty_i        => fifo_empty_i,
-        fifo_prog_full_o    => fifo_prog_full_o,
-        uuid_uuid_i         => uuid_uuid_i,
-        addr                => addr,
-        wr_en               => wr_en,
-        wr_strb             => wr_strb,
-        wr_data             => wr_data,
-        rd_en               => rd_en,
-        rd_data             => rd_data,
-        rd_valid            => rd_valid
+        Clk                         => clk,
+        Rst                         => not resetn,
+        fifo_full_i                 => fifo_full_i,
+        fifo_empty_i                => fifo_empty_i,
+        fifo_prog_full_o            => fifo_prog_full_o,
+        interrupts_test_ir_i        => interrupts_test_ir_i,
+        interrupts_test_ir_we_i     => interrupts_test_ir_we_i,
+        uuid_uuid_i                 => UUID,
+        addr                        => addr,
+        wr_en                       => wr_en,
+        wr_strb                     => wr_strb,
+        wr_data                     => wr_data,
+        rd_en                       => rd_en,
+        rd_data                     => rd_data,
+        rd_valid                    => rd_valid
     );
 
     --------------------------------------------------------------------------------
@@ -151,6 +157,7 @@ begin
 
         while test_suite loop
             -- reset
+            reg_val := (others => '0');
             resetn <= '0';
             wait until rising_edge(clk);
             resetn <= '1';
@@ -158,21 +165,29 @@ begin
 
             if run("scratchpad") then
                 -- Check scratchpad reset value
-                check_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, expected => SIMPLE_SCRATCH_PAD_RESET);
+                check_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, expected => SIMPLE_SCRATCH_PAD_RESET, msg => "Scratchpad register reset value not as expected!");
                 wait_until_idle(net, axil_bus);
                 write_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, x"0123cafe");
                 wait_until_idle(net, axil_bus);
-                check_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, expected => x"0123cafe");
+                check_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, expected => x"0123cafe", msg => "Scratchpad register value not as expected after write!");
+            end if;
+
+            if run("scratchpad_byte_strobes") then
+                -- Write a known pattern, then update only byte 0 without disturbing the upper 24 bits.
+                write_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, x"ABCDEF01");
+                wait_until_idle(net, axil_bus);
+
+                write_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, x"01234567", byte_enable => "0001");
+                wait_until_idle(net, axil_bus);
+
+                check_axi_lite(net, axil_bus, SIMPLE_SCRATCH_OFFSET, expected => x"ABCDEF67", msg => "Scratchpad register value not as expected after byte-strobe write!");
             end if;
 
             if run("fifo") then
                 fifo_full_i <= "0";
                 fifo_empty_i <= "0";
                 -- FIFO full and empty are read-only
-                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000000");
-                wait_until_idle(net, axil_bus);
-                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000000");
-                wait_until_idle(net, axil_bus);
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000000", msg => "FIFO full and empty flags not preserved as read-only!");
 
                 -- Write and check that they are still 0, since they are read-only
                 reg_val := (others => '0');
@@ -180,14 +195,67 @@ begin
                 reg_val(SIMPLE_FIFO_EMPTY_OFFSET) := '1';
                 write_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, reg_val);
                 wait_until_idle(net, axil_bus);
-                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000000");
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000000", msg => "FIFO full and empty flags not preserved as read-only!");
                 wait_until_idle(net, axil_bus);
 
                 -- Set empty and check that it is reflected in the register
                 fifo_empty_i <= "1";
                 reg_val := (others => '0');
                 reg_val(SIMPLE_FIFO_EMPTY_OFFSET) := '1';
-                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected =>reg_val);
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => reg_val, msg => "FIFO empty flag not reflected correctly!");
+            end if;
+
+            if run("fifo_read_cleanup") then
+                fifo_full_i <= "1";
+                fifo_empty_i <= "0";
+                wait until rising_edge(clk);
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000001", msg => "FIFO full flag should reflect hardware status without stale bits!");
+
+                fifo_full_i <= "0";
+                fifo_empty_i <= "1";
+                wait until rising_edge(clk);
+                check_axi_lite(net, axil_bus, SIMPLE_FIFO_OFFSET, expected => x"00000002", msg => "FIFO empty readback must not keep stale full-bit state!");
+
+                fifo_full_i <= "0";
+                fifo_empty_i <= "0";
+                wait until rising_edge(clk);
+            end if;
+
+            if run("uuid") then
+                reg_val(31 downto 16) := (others => '0');
+                reg_val(15 downto 0 ) := UUID;
+                check_axi_lite(net, axil_bus, SIMPLE_UUID_OFFSET, expected => reg_val, msg => "UUID register value not as expected!");
+
+                -- Write a value to the read-only UUID register and check its not overwritten
+                write_axi_lite(net, axil_bus, SIMPLE_UUID_OFFSET, x"1234ABCD");
+                check_axi_lite(net, axil_bus, SIMPLE_UUID_OFFSET, expected => reg_val, msg => "UUID register value not as expected after write!");
+            end if;
+
+            if run("interrupts") then
+                -- Testing: Write 1 to clear!
+                -- After reset, the interrupts register should be 0
+                check_axi_lite(net, axil_bus, SIMPLE_INTERRUPTS_OFFSET, expected => "00000000", msg => "Initial value of interrupts register not zero!");
+                -- So writing a 1 to it should not do anything and reg should stay at 0.
+                reg_val(SIMPLE_INTERRUPTS_TEST_IR_OFFSET) := '1';
+                write_axi_lite(net, axil_bus, SIMPLE_INTERRUPTS_OFFSET, reg_val);
+                wait_until_idle(net, axil_bus);
+                check_axi_lite(net, axil_bus, SIMPLE_INTERRUPTS_OFFSET, expected => "00000000", msg => "W1C did not preserve initial value!");
+                -- Now set the register value to 1 from within
+                wait until rising_edge(clk);
+                interrupts_test_ir_we_i <= '1';
+                interrupts_test_ir_i <= "1";
+                wait until rising_edge(clk);
+                interrupts_test_ir_we_i <= '0';
+                wait until rising_edge(clk);
+                check_axi_lite(net, axil_bus, SIMPLE_INTERRUPTS_OFFSET, expected => "00000001", msg => "SIMPLE_INTERRUPTS_OFFSET not set!");
+                -- Writing a 0 to the register should not clear it
+                write_axi_lite(net, axil_bus, SIMPLE_INTERRUPTS_OFFSET, x"00000000");
+                wait_until_idle(net, axil_bus);
+                check_axi_lite(net, axil_bus, SIMPLE_INTERRUPTS_OFFSET, expected => "00000001", msg => "WCLR did not preserve!");
+                -- Writing a 1 to the register should clear it
+                write_axi_lite(net, axil_bus, SIMPLE_INTERRUPTS_OFFSET, x"00000001");
+                wait_until_idle(net, axil_bus);
+                check_axi_lite(net, axil_bus, SIMPLE_INTERRUPTS_OFFSET, expected => "00000000", msg => "WCLR did not clear!");
             end if;
 
         end loop;
