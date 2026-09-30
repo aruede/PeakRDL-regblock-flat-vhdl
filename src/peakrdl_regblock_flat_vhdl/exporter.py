@@ -1,7 +1,11 @@
 import os
+from datetime import datetime
+
 from jinja2 import Environment, FileSystemLoader
 from peakrdl.plugins.exporter import ExporterSubcommandPlugin
+
 from .node_walker import extract_register_map
+
 
 class FlatVhdlExporter(ExporterSubcommandPlugin):
     short_desc = "Generate register file VHDL and C headers from SystemRDL"
@@ -10,9 +14,24 @@ class FlatVhdlExporter(ExporterSubcommandPlugin):
         parser.add_argument("--header-out", help="Output C header file path")
         parser.add_argument("--vhdl-out", help="Output VHDL file path")
         parser.add_argument("--md-out", help="Output Markdown documentation file path")
+        parser.add_argument(
+            "--copyright-holder",
+            default="Contributors",
+            help="Copyright holder to write into generated file headers (default: Contributors)",
+        )
+        parser.add_argument(
+            "--copyright-year",
+            default=str(datetime.now().year),
+            help="Copyright year to include in generated file headers",
+        )
 
     def do_export(self, top_node, options):
         data = extract_register_map(top_node)
+        data["copyright_holder"] = options.copyright_holder or "Contributors"
+        data["copyright_year"] = options.copyright_year or str(datetime.now().year)
+        data["copyright"] = (
+            f"-- Copyright (C) {data['copyright_year']} {data['copyright_holder']}"
+        )
 
         template_dir = os.path.join(os.path.dirname(__file__), "templates")
         env = Environment(loader=FileSystemLoader(template_dir))

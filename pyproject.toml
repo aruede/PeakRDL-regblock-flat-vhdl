@@ -1,15 +1,53 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "peakrdl-regfile-flat-vhdl"
+name = "peakrdl-regblock-flat-vhdl"
+dynamic = []
 version = "0.1.0"
+description = "PeakRDL exporter that generates a compact flat VHDL register block and package for AXI4-Lite style register maps"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "Alexander Ruede" }
+]
+keywords = [
+    "systemrdl",
+    "peakrdl",
+    "vhdl",
+    "register-map",
+    "axi",
+    "hardware"
+]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
+    "Topic :: Software Development :: Code Generators"
+]
 dependencies = [
     "systemrdl-compiler>=1.25.0",
     "peakrdl>=0.8.0",
     "jinja2>=3.0.0"
 ]
 
+[project.urls]
+Homepage = "https://github.com/aruede/PeakRDL-regblock-flat-vhdl"
+Repository = "https://github.com/aruede/PeakRDL-regblock-flat-vhdl"
+Issues = "https://github.com/aruede/PeakRDL-regblock-flat-vhdl/issues"
+
 [project.entry-points."peakrdl.exporters"]
 regblock-flat-vhdl = "peakrdl_regblock_flat_vhdl.exporter:FlatVhdlExporter"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
