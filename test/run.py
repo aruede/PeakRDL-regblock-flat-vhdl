@@ -32,6 +32,7 @@ vu.set_sim_option(
 )
 
 tb = lib.test_bench("tb_simple")
+tb = lib.test_bench("tb_all")
 
 # Run vunit function
 vu.main()

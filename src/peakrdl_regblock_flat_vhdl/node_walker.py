@@ -50,6 +50,27 @@ class RegisterData:
         self.fields = [FieldData(f) for f in node.fields()]
         self.desc = node.get_property("desc") or ""
 
+        # Aggregate write masks for efficient SW write generation.
+        # Bit positions are relative to the 32-bit register storage word.
+        self.normal_write_mask = 0
+        self.w1c_mask = 0
+        self.w1s_mask = 0
+
+        for field in self.fields:
+            field_mask = ((1 << field.width) - 1) << field.lsb
+            if field.is_normal_write:
+                self.normal_write_mask |= field_mask
+            if field.is_w1c:
+                self.w1c_mask |= field_mask
+            if field.is_w1s:
+                self.w1s_mask |= field_mask
+
+        self.has_sw_write_logic = (
+            self.normal_write_mask != 0
+            or self.w1c_mask != 0
+            or self.w1s_mask != 0
+        )
+
 def extract_register_map(top_node: AddrmapNode) -> dict:
     registers = []
     for child in top_node.children():

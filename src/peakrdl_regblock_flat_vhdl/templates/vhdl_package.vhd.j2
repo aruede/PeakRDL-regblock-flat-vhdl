@@ -29,7 +29,12 @@ package {{ map_name }}_regblock_pkg is
     constant {{ map_name|upper }}_{{ reg.name|upper }}_{{ field.name|upper }}_OFFSET : natural := {{ field.lsb }};
     constant {{ map_name|upper }}_{{ reg.name|upper }}_{{ field.name|upper }}_WIDTH  : natural := {{ field.width }};
     constant {{ map_name|upper }}_{{ reg.name|upper }}_{{ field.name|upper }}_MASK   : std_logic_vector({{ field.width - 1 }} downto 0) := (others => '1');
-    constant {{ map_name|upper }}_{{ reg.name|upper }}_{{ field.name|upper }}_RESET : std_logic_vector({{ field.width - 1 }} downto 0) := std_logic_vector(to_unsigned({{ field.reset_val }}, {{ field.width }}));
+    {%- set reset_masked = field.reset_val % (2 ** field.width) -%}
+    {%- if field.width % 4 == 0 -%}
+    constant {{ map_name|upper }}_{{ reg.name|upper }}_{{ field.name|upper }}_RESET : std_logic_vector({{ field.width - 1 }} downto 0) := x"{{ "{:0{}X}".format(reset_masked, field.width // 4) }}";
+    {%- else -%}
+    constant {{ map_name|upper }}_{{ reg.name|upper }}_{{ field.name|upper }}_RESET : std_logic_vector({{ field.width - 1 }} downto 0) := "{{ "{:0{}b}".format(reset_masked, field.width) }}";
+    {%- endif %}
     {%- endfor %}
 {%- endfor %}
 

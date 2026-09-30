@@ -57,6 +57,8 @@ begin
     -- Write & Update Logic
     ----------------------------------------------------------------------------
     process(clk)
+        variable wr_be_mask : std_logic_vector(31 downto 0);
+        variable reg_next   : std_logic_vector(31 downto 0);
     begin
         if rising_edge(clk) then
             if rst = '1' then
@@ -68,28 +70,31 @@ begin
             else
                 -- 1. Software Write Handling
                 if wr_en = '1' then
+                    wr_be_mask := (others => '0');
+                    for i in 0 to 3 loop
+                        if wr_strb(i) = '1' then
+                            wr_be_mask((i+1)*8 - 1 downto i*8) := (others => '1');
+                        end if;
+                    end loop;
+
                     case to_integer(unsigned(addr)) is
-    {%- for reg in registers if reg.fields|selectattr('is_normal_write')|list or reg.fields|selectattr('is_w1c')|list or reg.fields|selectattr('is_w1s')|list or reg.fields|selectattr('is_w1t')|list %}
+    {%- for reg in registers if reg.has_sw_write_logic %}
                         when {{ map_name|upper }}_{{ reg.name|upper }}_OFFSET_INT =>
-    {%- for field in reg.fields %}
-        {%- if field.is_normal_write %}
-                            -- Apply byte-enable masked write for SW writable field
-                            for i in 0 to 3 loop
-                                if wr_strb(i) = '1' and (i*8 <= {{ field.msb }}) and ((i+1)*8 - 1 >= {{ field.lsb }}) then
-                                    reg_{{ reg.name }}_q( (i+1)*8 - 1 downto i*8 ) <= wr_data(( (i+1)*8 - 1 ) downto ( i*8 ));
-                                end if;
-                            end loop;
-        {%- elif field.is_w1c %}
-                            -- Write 1 to Clear (W1C / woclr)
-                            reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }}) <= reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }}) and not wr_data({{ field.msb }} downto {{ field.lsb }});
-        {%- elif field.is_w1s %}
-                            -- Write 1 to Set (W1S / woset)
-                            reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }}) <= reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }}) or wr_data({{ field.msb }} downto {{ field.lsb }});
-        {%- elif field.is_w1t %}
-                            -- Write 1 to Toggle (W1T / wotgt)
-                            reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }}) <= reg_{{ reg.name }}_q({{ field.msb }} downto {{ field.lsb }}) xor wr_data({{ field.msb }} downto {{ field.lsb }});
+                            reg_next := reg_{{ reg.name }}_q;
+        {%- if reg.normal_write_mask != 0 %}
+                            -- Normal SW-writeable bits with byte strobes. Undefined bits are untouched.
+                            reg_next := (reg_next and not (x"{{ "%08X"|format(reg.normal_write_mask) }}" and wr_be_mask))
+                                        or (wr_data and x"{{ "%08X"|format(reg.normal_write_mask) }}" and wr_be_mask);
         {%- endif %}
-    {%- endfor %}
+        {%- if reg.w1c_mask != 0 %}
+                            -- Write 1 to Clear (W1C / woclr), byte strobes respected.
+                            reg_next := reg_next and not (wr_data and x"{{ "%08X"|format(reg.w1c_mask) }}" and wr_be_mask);
+        {%- endif %}
+        {%- if reg.w1s_mask != 0 %}
+                            -- Write 1 to Set (W1S / woset), byte strobes respected.
+                            reg_next := reg_next or (wr_data and x"{{ "%08X"|format(reg.w1s_mask) }}" and wr_be_mask);
+        {%- endif %}
+                            reg_{{ reg.name }}_q <= reg_next;
     {%- endfor %}
                         when others => null;
                     end case;
@@ -125,6 +130,8 @@ begin
             else
                 rd_valid <= rd_en;
                 if rd_en = '1' then
+                    -- Default to zero each read cycle to avoid stale bits from partial field assignment.
+                    rd_data <= (others => '0');
                     case to_integer(unsigned(addr)) is
     {%- for reg in registers %}
                         when {{ map_name|upper }}_{{ reg.name|upper }}_OFFSET_INT =>

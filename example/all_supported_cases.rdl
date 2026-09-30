@@ -1,0 +1,213 @@
+addrmap all_supported_cases {
+    desc = "Comprehensive register map covering all currently supported field behaviors.";
+
+    // 0x00: Pure software scratch register (no hardware access)
+    reg {
+        desc = "Software-owned scratch register.";
+        field {
+            sw = rw;
+            hw = na;
+            reset = 0xA5A55A5A;
+            desc = "Scratch value.";
+        } scratch_data[31:0];
+    } scratch @ 0x00;
+
+    // 0x04: Control register (software read/write, hardware read)
+    reg {
+        desc = "Control register consumed by hardware.";
+        field {
+            sw = rw;
+            hw = r;
+            reset = 0x1;
+            desc = "Enable bit.";
+        } enable[0:0];
+
+        field {
+            sw = rw;
+            hw = r;
+            reset = 0x2;
+            desc = "Operating mode.";
+        } mode[2:1];
+
+        field {
+            sw = rw;
+            hw = r;
+            reset = 0x12;
+            desc = "Programmable threshold.";
+        } threshold[15:8];
+
+        field {
+            sw = rw;
+            hw = r;
+            reset = 0x0;
+            desc = "Reserved bits kept writable for byte-lane tests.";
+        } pad[31:16];
+    } control @ 0x04;
+
+    // 0x08: Status register (software read-only, hardware write)
+    reg {
+        desc = "Status register updated by hardware.";
+        field {
+            sw = r;
+            hw = w;
+            desc = "Operation in progress.";
+        } busy[0:0];
+
+        field {
+            sw = r;
+            hw = w;
+            desc = "Error seen.";
+        } error[1:1];
+
+        field {
+            sw = r;
+            hw = w;
+            desc = "FIFO fill level.";
+        } fill_level[15:8];
+
+        field {
+            sw = r;
+            hw = w;
+            desc = "Status code.";
+        } code[31:16];
+    } status @ 0x08;
+
+    // 0x0C: Shared register (software and hardware both write)
+    reg {
+        desc = "Shared SW/HW register with hardware write-enable override.";
+        field {
+            sw = rw;
+            hw = rw;
+            reset = 0x00;
+            desc = "Token value.";
+        } token[7:0];
+
+        field {
+            sw = rw;
+            hw = rw;
+            reset = 0x0001;
+            desc = "Event counter.";
+        } count[23:8];
+
+        field {
+            sw = rw;
+            hw = rw;
+            reset = 0x0;
+            desc = "Valid flag.";
+        } valid[24:24];
+
+        field {
+            sw = rw;
+            hw = rw;
+            reset = 0x0;
+            desc = "Spare bits.";
+        } shared_pad[31:25];
+    } shared @ 0x0C;
+
+    // 0x10: Write-one-to-clear fields
+    reg {
+        desc = "Sticky interrupt status, cleared by SW writing ones.";
+        field {
+            sw = rw;
+            hw = r;
+            onwrite = woclr;
+            reset = 0x1;
+            desc = "Interrupt 0.";
+        } irq0[0:0];
+
+        field {
+            sw = rw;
+            hw = r;
+            onwrite = woclr;
+            reset = 0x1;
+            desc = "Interrupt 1.";
+        } irq1[1:1];
+
+        field {
+            sw = rw;
+            hw = r;
+            onwrite = woclr;
+            reset = 0xF;
+            desc = "Sticky nibble flags.";
+        } sticky[7:4];
+    } irq_status @ 0x10;
+
+    // 0x14: Write-one-to-set fields
+    reg {
+        desc = "Software set bits using W1S behavior.";
+        field {
+            sw = rw;
+            hw = r;
+            onwrite = woset;
+            reset = 0x0;
+            desc = "Set request 0.";
+        } set0[0:0];
+
+        field {
+            sw = rw;
+            hw = r;
+            onwrite = woset;
+            reset = 0x0;
+            desc = "Set request 1.";
+        } set1[1:1];
+
+        field {
+            sw = rw;
+            hw = r;
+            onwrite = woset;
+            reset = 0x0;
+            desc = "Set request vector.";
+        } set_vec[7:4];
+    } irq_set @ 0x14;
+
+    // 0x18: Read-only field from software and hardware perspective
+    reg {
+        desc = "Read-only constant/wire style field.";
+        field {
+            sw = r;
+            hw = r;
+            reset = 0xC001CAFE;
+            desc = "Build or product identifier.";
+        } device_id[31:0];
+    } ro_wire @ 0x18;
+
+    // 0x1C: Mixed behavior register in one word
+    reg {
+        desc = "Mixed field behavior in one register for integration testing.";
+        field {
+            sw = rw;
+            hw = r;
+            reset = 0x0;
+            desc = "Normal control bit.";
+        } ctrl[0:0];
+
+        field {
+            sw = rw;
+            hw = r;
+            onwrite = woclr;
+            reset = 0x1;
+            desc = "W1C sticky flag.";
+        } clr_flag[1:1];
+
+        field {
+            sw = rw;
+            hw = r;
+            onwrite = woset;
+            reset = 0x0;
+            desc = "W1S software trigger.";
+        } set_flag[2:2];
+
+        field {
+            sw = r;
+            hw = w;
+            desc = "Hardware-only status bit.";
+        } hw_stat[3:3];
+
+        field {
+            sw = rw;
+            hw = rw;
+            reset = 0x0;
+            desc = "Shared payload.";
+        } shared_payload[31:8];
+    } mixed @ 0x1C;
+};
